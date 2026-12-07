@@ -51,4 +51,4 @@ mvn spring-boot:run
 
 - `data/` (la base de datos local) y `target/` están en `.gitignore`.
 - Para cambiar a PostgreSQL o MySQL: descomentar el driver en `pom.xml`, ajustar `application.properties` y comentar la línea `DBServer.start(...)` de `ClinicacitasApplication`.
-- Las capturas se tomaron con Firefox en modo headless (`firefox --headless --screenshot`).
+- Las capturas se tomaron con Selenium 4 y Firefox 161 en modo headless (ver `herramientas/capturador/` y `docs/capturas.md`). Al principio de la Fase 2 se usó `firefox --headless --screenshot`, pero la captura 01 se volvió a tomar con Selenium para que la interfaz salga en español.
