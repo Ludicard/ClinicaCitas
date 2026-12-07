@@ -1,0 +1,33 @@
+# Maven / Java
+target/
+*.class
+*.jar
+*.war
+*.ear
+*.log
+hs_err_pid*
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+nbproject/
+
+# Sistema
+.DS_Store
+Thumbs.db
+
+# Base de datos local (HSQLDB embebida de OpenXava)
+*.lck
+*.tmp
+data/
+db/
+
+# Credenciales y configuración sensible
+.env
+*.env
+credentials*
+secrets*
