@@ -1,7 +1,7 @@
 ---
 title: "ClinicaCitas: informe de la segunda fase de implementación"
 subtitle: "P3-TA-03, Proyecto 8: algoritmo de bloques libres en OpenXava"
-author: "Sergio Masin, Martin Burga, Mateo Cisneros, Jesus Guaygua y Edwin Saa"
+author: "Sergio Masin, Martin Burga, Mateo Cisneros, Jesus Guaygua, Julian Torres y Edwin Saa"
 date: "Quito, 14 de diciembre de 2026"
 lang: es
 ---
