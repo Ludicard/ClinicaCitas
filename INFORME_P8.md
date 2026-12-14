@@ -8,13 +8,13 @@ lang: es
 
 # Introducción
 
-En la fase anterior (Proyecto 6) comprobamos que el diagrama de clases y el diagrama entidad–relación de ClinicaCitas se traducen a un esqueleto funcional en OpenXava, con pantallas generadas por el framework y sin lógica de negocio. En esta segunda fase agregamos la primera función con lógica propia. El objetivo es tener un algoritmo con decisiones y bucles cuya estructura interna se pueda verificar con pruebas de caja blanca en la siguiente actividad.
+En la fase anterior (Proyecto 6) comprobamos que el diagrama de clases y el diagrama entidad–relación de ClinicaCitas se traducen a un esqueleto funcional en OpenXava, con pantallas generadas por el framework y sin lógica de negocio. En esta fase agregamos la primera función con lógica propia: un algoritmo con decisiones y bucles, que en la siguiente actividad someteremos a pruebas de caja blanca.
 
 La función elegida calcula los bloques libres de 30 minutos de un médico en una fecha. El entorno es el mismo de la fase anterior: OpenXava 8.0.2, Spring Boot 4.1.2, Hibernate 7.4 y HSQLDB 2.7.4 embebida, con nivel de lenguaje Java 17 [1]. El código está en la rama `fase-8-algoritmo` del repositorio `https://github.com/Ludicard/ClinicaCitas`.
 
 # 1. Elección de la función
 
-Elegimos el cálculo de bloques libres porque es el centro de la agenda. Sin él, el sistema no puede mostrar horarios para agendar (CU-03) ni evitar que se reserve una hora ocupada. La función atiende tres requisitos del SRS [2]:
+Elegimos el cálculo de bloques libres porque la agenda depende de él: sin esta función, el sistema no puede mostrar horarios para agendar (CU-03) ni evitar que se reserve una hora ocupada. La función atiende tres requisitos del SRS [2]:
 
 | Requisito | Qué pide | Cómo lo atiende la función |
 |---|---|---|
@@ -22,20 +22,17 @@ Elegimos el cálculo de bloques libres porque es el centro de la agenda. Sin él
 | RF 3.2 | Mostrar solo los horarios libres de cada médico | Descarta los bloques que se cruzan con una cita activa |
 | RF 8.2 | No aceptar citas en horarios bloqueados | Descarta los bloques que se cruzan con un bloqueo |
 
-Además, la función usa las relaciones que ya existen en el modelo: `Medico` con sus colecciones de `Horario`, `Bloqueo` y `Cita`. No agregamos atributos ni entidades nuevas.
+La función trabaja con las relaciones que ya tenía el modelo, es decir, `Medico` y sus colecciones de `Horario`, `Bloqueo` y `Cita`, así que no hizo falta agregar atributos ni entidades.
 
 # 2. Diseño del algoritmo
 
 ## 2.1 Entradas, salida y reglas
 
-- **Entradas:** un médico (`Medico`) y una fecha (`LocalDate`).
-- **Salida:** la lista ordenada con la hora de inicio de cada bloque libre (`List<LocalDateTime>`). Si no hay bloques libres, la lista está vacía.
-
-Las reglas son cinco:
+La función recibe un médico (`Medico`) y una fecha (`LocalDate`). Devuelve la lista ordenada con la hora de inicio de cada bloque libre (`List<LocalDateTime>`), que queda vacía si el médico no tiene bloques libres ese día. Aplica cinco reglas:
 
 1. Si el médico no está `ACTIVO`, no tiene bloques libres.
-2. Solo cuentan los horarios cuyo `diaSemana` coincide con el día de la fecha. Usamos la convención ISO de `java.time.DayOfWeek`: 1 es lunes y 7 es domingo [3]. Así respondemos la pregunta P7 que quedó abierta en la fase anterior.
-3. Un bloque entra solo si cabe completo antes de `horaFin`. Una jornada de 08:00 a 09:45 da tres bloques y no cuatro.
+2. Solo cuentan los horarios cuyo `diaSemana` coincide con el día de la fecha. Usamos la convención ISO de `java.time.DayOfWeek`, donde 1 es lunes y 7 es domingo [3]. Con esto queda resuelta la pregunta P7 de la fase anterior.
+3. Un bloque entra solo si cabe completo antes de `horaFin`, así que una jornada de 08:00 a 09:45 da tres bloques.
 4. Un bloque está ocupado si se cruza con un bloqueo o con una cita que no esté `CANCELADA`. Una cita cancelada libera su horario, como pide CU-05.
 5. Los intervalos son semiabiertos, de la forma [inicio, fin). Un bloque que termina a las 10:00 no choca con un bloqueo que empieza a las 10:00.
 
@@ -87,7 +84,7 @@ FIN FUNCIÓN
 
 ## 3.1 Ubicación en el código
 
-Creamos el paquete `ec.clinica.clinicacitas.logica` con la clase de utilidad `CalculadoraDisponibilidad`. La separamos de las entidades porque la regla usa tres colecciones de `Medico` a la vez y no pertenece a una sola entidad. Este paquete se suma a `model` y a `tools` en el diagrama de componentes del documento final.
+Creamos el paquete `ec.clinica.clinicacitas.logica` con la clase de utilidad `CalculadoraDisponibilidad`. La pusimos fuera de las entidades porque la regla consulta tres colecciones de `Medico` a la vez. En el diagrama de componentes del documento final, este paquete aparecerá junto a `model` y `tools`.
 
 | Archivo | Contenido |
 |---|---|
@@ -129,15 +126,19 @@ public static List<LocalDateTime> calcularBloquesLibres(Medico medico, LocalDate
 
 ## 3.3 Decisiones de implementación
 
-- **Minutos en vez de `LocalTime`.** `LocalTime.plusMinutes` da la vuelta a la medianoche: 23:45 más 30 minutos da 00:15. Con una jornada que termina a las 23:59, el bucle no terminaría nunca. Por eso el bucle trabaja con los minutos del día como números enteros. El escenario E11 lo comprueba.
-- **Colecciones vacías.** En una entidad recién creada, las colecciones pueden ser `null`. La función auxiliar `coleccion` las trata como listas vacías para no lanzar `NullPointerException`.
-- **Cruce de intervalos y no igualdad.** Una cita a las 08:15 ocupa parte de los bloques de 08:00 y de 08:30. Comparar solo la hora exacta habría dejado libres esos dos bloques. El escenario E10 lo comprueba.
-- **Orden del resultado.** Un médico puede tener dos jornadas el mismo día, guardadas en cualquier orden. La lista se ordena al final para que la pantalla de agenda la muestre de forma cronológica (escenario E9).
-- **Integración con OpenXava.** La función recibe la entidad `Medico` tal como la carga OpenXava. Para usarla en una pantalla basta llamarla desde una acción o una propiedad calculada, dentro de la sesión de persistencia, porque las colecciones del médico se cargan de forma diferida (`FetchType.LAZY`).
+El bucle cuenta el tiempo en minutos enteros y no con `LocalTime`, porque `LocalTime.plusMinutes` da la vuelta a la medianoche: 23:45 más 30 minutos da 00:15. Si el bucle avanzara con `LocalTime`, una jornada que termina a las 23:59 nunca saldría del `while`. El escenario E11 cubre ese caso.
+
+En una entidad recién creada, las colecciones pueden ser `null`. La función auxiliar `coleccion` las trata como listas vacías y así evita un `NullPointerException`.
+
+Para saber si un bloque está ocupado, la función compara intervalos y no horas exactas. Una cita a las 08:15 ocupa parte de los bloques de 08:00 y de 08:30, y una comparación por igualdad habría dejado libres los dos. El escenario E10 cubre ese caso.
+
+Un médico puede tener dos jornadas el mismo día, guardadas en cualquier orden. Por eso la lista se ordena al final y la agenda puede mostrarla en orden cronológico (escenario E9).
+
+La función recibe la entidad `Medico` tal como la carga OpenXava. Para usarla en una pantalla basta con llamarla desde una acción o una propiedad calculada, dentro de la sesión de persistencia, porque las colecciones del médico se cargan de forma diferida (`FetchType.LAZY`).
 
 # 4. Verificación de la ejecución
 
-Como la función todavía no tiene pantalla, la ejecutamos con la clase `ProbarBloquesLibres`. Esta clase crea médicos, horarios, bloqueos y citas en memoria con los mismos setters que usa OpenXava, llama a `calcularBloquesLibres` y compara el resultado con el esperado. No necesita la base de datos. Se ejecuta desde el IDE como aplicación Java, igual que `DBManager`. Todos los escenarios usan como fecha el lunes 14 de diciembre de 2026.
+La función todavía no tiene pantalla, así que la ejecutamos con la clase `ProbarBloquesLibres`. Esta clase crea en memoria médicos, horarios, bloqueos y citas con los mismos setters que usa OpenXava, llama a `calcularBloquesLibres` y compara cada resultado con el esperado. Se ejecuta desde el IDE como aplicación Java, igual que `DBManager`, y no usa la base de datos. Todos los escenarios toman como fecha el lunes 14 de diciembre de 2026.
 
 | ID | Escenario | Tipo | Resultado esperado | Resultado obtenido |
 |---|---|---|---|---|
@@ -155,11 +156,11 @@ Como la función todavía no tiene pantalla, la ejecutamos con la clase `ProbarB
 
 ![Salida de consola de ProbarBloquesLibres: los 11 escenarios dan el resultado esperado.](capturas/26_consola_bloques_libres.png){width=100%}
 
-Los 11 escenarios dieron el resultado esperado. La salida confirma que la función se activa y responde a cada regla: el estado del médico (E5), el día de la semana (E6), el límite del bucle (E7, E8 y E11), las citas activas y canceladas (E2, E3 y E10) y los bloqueos (E4).
+Los 11 escenarios dieron el resultado esperado. Entre todos prueban cada regla de la función: el estado del médico (E5), el día de la semana (E6), el límite del bucle (E7, E8 y E11), las citas activas y canceladas (E2, E3 y E10) y los bloqueos (E4).
 
 # 5. Preparación para las pruebas de caja blanca
 
-La siguiente actividad pide pruebas de caja blanca sobre esta función. Dejamos identificados sus puntos de decisión, que son la base del grafo de flujo, de la complejidad ciclomática [4] y de los casos de cobertura de sentencia y de decisión [5]:
+La siguiente actividad pide pruebas de caja blanca sobre esta función. Para prepararla identificamos sus puntos de decisión, de los que salen el grafo de flujo, la complejidad ciclomática [4] y los casos de cobertura de sentencia y de decisión [5]:
 
 | Decisión | Condición | Escenarios que la recorren por cada lado |
 |---|---|---|
@@ -169,22 +170,25 @@ La siguiente actividad pide pruebas de caja blanca sobre esta función. Dejamos 
 | D4 | ¿Cabe otro bloque? (`while`) | Entra: E1. No entra nunca: E8 |
 | D5 | ¿El bloque está libre? | Verdadero: E1. Falso: E2 y E4 |
 
-Con estos escenarios ya se recorren las dos salidas de cada decisión. En la próxima actividad los convertiremos en casos de prueba formales, con el grafo y el cálculo de la complejidad ciclomática con las tres fórmulas.
+Los escenarios actuales ya recorren las dos salidas de cada decisión. En la próxima actividad los convertiremos en casos de prueba formales, junto con el grafo y el cálculo de la complejidad ciclomática con las tres fórmulas.
 
 # 6. Limitaciones
 
-- **Sin pantalla.** La función no está conectada a una vista de OpenXava. La actividad lo permite, pero la búsqueda de horarios (CU-03) necesitará una acción o una propiedad calculada que la llame.
-- **Jornadas que se solapan.** Si un médico tiene dos jornadas del mismo día que se cruzan, por ejemplo de 08:00 a 10:00 y de 09:00 a 11:00, los bloques comunes aparecen dos veces (lo comprobamos: 09:00 y 09:30 salen repetidos). El modelo no impide guardar jornadas solapadas (pregunta P8 de la fase anterior). Hay que validarlo al guardar el horario o quitar los duplicados en la función.
-- **Bloques ya pasados.** Si la fecha es hoy, la función también devuelve los bloques cuya hora ya pasó. La regla de 2 horas de anticipación (RF 5.1 y RF 6.1) se aplicará en la función de agendar.
-- **Doble reserva concurrente.** La función informa qué bloques están libres, pero no impide que dos usuarios reserven el mismo bloque al mismo tiempo. Eso sigue necesitando el índice parcial o la validación con control de concurrencia que documentamos en la fase anterior (RNF 9).
+La función todavía no está conectada a ninguna vista de OpenXava. La actividad lo permite, pero la búsqueda de horarios (CU-03) necesitará una acción o una propiedad calculada que la llame.
+
+Si un médico tiene dos jornadas del mismo día que se cruzan, por ejemplo de 08:00 a 10:00 y de 09:00 a 11:00, los bloques comunes salen repetidos. Lo comprobamos con ese mismo ejemplo: 09:00 y 09:30 aparecen dos veces. El modelo permite guardar jornadas solapadas (pregunta P8 de la fase anterior), así que habrá que validarlo al guardar el horario o quitar los duplicados en la función.
+
+Cuando la fecha es la de hoy, la función también devuelve los bloques cuya hora ya pasó. La regla de 2 horas de anticipación (RF 5.1 y RF 6.1) se aplicará en la función de agendar.
+
+La función dice qué bloques están libres, pero no impide que dos usuarios reserven el mismo bloque al mismo tiempo. Para eso sigue haciendo falta el índice parcial o la validación con control de concurrencia que documentamos en la fase anterior (RNF 9).
 
 # 7. Conclusiones
 
-- La función cumple el objetivo de la práctica. Los 11 escenarios de la sección 4 dieron el resultado esperado, incluidos 6 casos límite o de datos inválidos, y la función usa las relaciones de `Medico` que ya existían, sin cambiar el modelo.
-- Diseñar el algoritmo antes de programarlo obligó a cerrar una pregunta abierta del diseño. El SRS no decía qué día es el 1 en `diaSemana`. Elegimos la norma ISO (1 = lunes), que es la misma que usa Java, para no tener que convertir valores en el código.
-- Pensar los casos límite reveló un error que el camino feliz no muestra. Si el bucle avanzara con `LocalTime`, una jornada que termina cerca de la medianoche no terminaría nunca, porque la hora vuelve a las 00:00. Trabajar con minutos enteros lo evitó, y el escenario E11 lo comprueba. Esto confirma que las pruebas deben incluir límites y no solo el caso normal.
-- Comparar intervalos en lugar de horas exactas cambió el resultado en un caso real. Con una cita a las 08:15, la comparación por igualdad habría ofrecido dos bloques que en realidad están ocupados (E10).
-- La función tiene cinco decisiones bien separadas y cada una ya tiene escenarios para sus dos salidas. Eso deja lista la base para la siguiente actividad: el grafo de flujo, la complejidad ciclomática y los casos de cobertura de sentencia y de decisión.
+- Implementamos la función en OpenXava con las relaciones de `Medico` que ya existían, sin cambiar el modelo, y los 11 escenarios de la sección 4 dieron el resultado esperado. Seis de ellos eran casos límite o de datos inválidos.
+- Diseñar el algoritmo antes de programarlo nos obligó a cerrar una pregunta pendiente: el SRS no decía qué día es el 1 en `diaSemana`. Elegimos la norma ISO (1 = lunes) porque es la que usa Java y así el código no tiene que convertir valores.
+- Pensar en los casos límite nos hizo ver un problema que el camino normal no muestra. Con `LocalTime`, una jornada que termina cerca de la medianoche habría dejado el bucle sin salida, porque la hora vuelve a las 00:00. Contar en minutos enteros lo evitó, y el escenario E11 lo comprueba.
+- La forma de comparar las citas cambia el resultado. Con una cita a las 08:15, comparar horas exactas habría ofrecido dos bloques ocupados como libres; comparar intervalos los descarta (E10).
+- Las cinco decisiones de la función ya tienen escenarios para sus dos salidas, que servirán en la siguiente actividad para el grafo de flujo, la complejidad ciclomática y los casos de cobertura de sentencia y de decisión.
 
 # Referencias
 
