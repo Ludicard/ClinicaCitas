@@ -1,0 +1,34 @@
+digraph G {
+  graph [rankdir=TB, fontname="Helvetica", nodesep=0.35, ranksep=0.32, dpi=200];
+  node [fontname="Helvetica", fontsize=11, shape=box, style="rounded,filled", fillcolor="#EAF2FB", color="#2F5D8A"];
+  edge [fontname="Helvetica", fontsize=10, color="#444444"];
+  ini [label="Inicio\nmédico, fecha", shape=oval, fillcolor="#D9EAD3", color="#38761D"];
+  a [label="libres ← lista vacía"];
+  d1 [label="¿médico ACTIVO?", shape=diamond, fillcolor="#FFF2CC", color="#B45F06"];
+  b [label="dia ← día ISO de la fecha (1 = lunes)"];
+  d2 [label="¿quedan horarios\npor revisar?", shape=diamond, fillcolor="#FFF2CC", color="#B45F06"];
+  d3 [label="¿horario.diaSemana = dia?", shape=diamond, fillcolor="#FFF2CC", color="#B45F06"];
+  c [label="minuto ← horaInicio en minutos\nfin ← horaFin en minutos"];
+  d4 [label="¿minuto + 30 ≤ fin?", shape=diamond, fillcolor="#FFF2CC", color="#B45F06"];
+  d5 [label="¿bloque ocupado por un bloqueo\no una cita no cancelada?", shape=diamond, fillcolor="#FFF2CC", color="#B45F06"];
+  e [label="agregar bloque a libres"];
+  f [label="minuto ← minuto + 30"];
+  g [label="ordenar libres"];
+  fin [label="Fin\ndevolver libres", shape=oval, fillcolor="#D9EAD3", color="#38761D"];
+  ini -> a -> d1;
+  d1 -> fin [label=" no"];
+  d1 -> b [label=" sí"];
+  b -> d2;
+  d2 -> g [label=" no"];
+  g -> fin;
+  d2 -> d3 [label=" sí"];
+  d3 -> d2 [label=" no"];
+  d3 -> c [label=" sí"];
+  c -> d4;
+  d4 -> d2 [label=" no"];
+  d4 -> d5 [label=" sí"];
+  d5 -> e [label=" no"];
+  d5 -> f [label=" sí"];
+  e -> f;
+  f -> d4;
+}
